@@ -4,6 +4,8 @@
   const $ = id => document.getElementById(id);
   const STORE = 'iiq-stack-tracker';
   const SAMPLE = { tomcat: '9.0.120', java: '11.0.32', iiq: '8.3' };
+  // Earlier example values. Browsers that saved them before versions were marked as the user's own get the current example.
+  const OLD_SAMPLE = { tomcat: '9.0.120', java: '17.0.20', iiq: '8.4p3' };
   const NAMES = { tomcat: 'Tomcat', java: 'Java', iiq: 'SailPoint' };
   const STATES = { direct: 'Affects', conditional: 'Check Config', mitigated: 'Mitigated', fixed: 'Fixed', na: 'Not affected' };
   const SEVS = ['critical', 'high', 'medium', 'low', 'unrated'];
@@ -20,9 +22,9 @@
     const s = JSON.parse(localStorage.getItem(STORE));
     if (s && s.versions) {
       for (const k in SAMPLE) if (typeof s.versions[k] === 'string') versions[k] = s.versions[k];
-      if (Array.isArray(s.mine)) for (const k in SAMPLE) if (!s.mine.includes(k)) versions[k] = SAMPLE[k];
       efixes = new Set((s.efixes || []).filter(x => /^[A-Z]+-\d+$/.test(x)));
-      mine = new Set(Array.isArray(s.mine) ? s.mine.filter(k => k in SAMPLE) : Object.keys(SAMPLE).filter(k => versions[k] !== SAMPLE[k]));
+      mine = new Set(Array.isArray(s.mine) ? s.mine.filter(k => k in SAMPLE) : Object.keys(SAMPLE).filter(k => versions[k] !== SAMPLE[k] && versions[k] !== OLD_SAMPLE[k]));
+      for (const k in SAMPLE) if (!mine.has(k)) versions[k] = SAMPLE[k];
     }
   } catch { /* storage unavailable: run without it */ }
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ versions, efixes: [...efixes], mine: [...mine] })); } catch { /* ignore */ } };
