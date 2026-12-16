@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://services.nvd.nist.gov; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Check which published CVEs apply to your SailPoint IdentityIQ, Apache Tomcat and Java versions, taking installed e-fixes into account.">
+<title>IIQ Stack Vulnerability Tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1>IIQ Stack Vulnerability Tracker</h1>
+      <p class="sub"><span class="pill" id="baseline"></span> <span id="tracked"></span></p>
+    </div>
+    <div class="actions">
+      <button type="button" id="copy">Copy Summary</button>
+      <button type="button" id="csv">Export CSV</button>
+      <button type="button" id="json">Export JSON</button>
+    </div>
+  </header>
+
+  <section class="card" aria-label="Your stack">
+    <div class="versions">
+      <div class="field">
+        <div class="lab"><label for="v-tomcat">Apache Tomcat</label><span id="c-tomcat"></span></div>
+        <input id="v-tomcat" data-comp="tomcat" autocomplete="off" spellcheck="false" placeholder="e.g. 9.0.120">
+        <p class="warn" id="w-tomcat"></p>
+      </div>
+      <div class="field">
+        <div class="lab"><label for="v-java">Java (JDK)</label><span id="c-java"></span></div>
+        <input id="v-java" data-comp="java" autocomplete="off" spellcheck="false" placeholder="e.g. 17.0.20 or 8u503">
+        <p class="warn" id="w-java"></p>
+      </div>
+      <div class="field">
+        <div class="lab"><label for="v-iiq">SailPoint IdentityIQ</label><span id="c-iiq"></span></div>
+        <input id="v-iiq" data-comp="iiq" autocomplete="off" spellcheck="false" placeholder="e.g. 8.4p3">
+        <p class="warn" id="w-iiq"></p>
+      </div>
+      <div class="go">
+        <button type="button" class="primary" id="refresh">Refresh from NVD</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+    </div>
+    <div class="row keyrow">
+      <label for="key">NVD API key (optional)</label>
+      <input id="key" type="password" autocomplete="off" placeholder="Raises limit from 5 to 50 req/30s">
+      <span class="muted">Kept in memory only and sent only to NVD. Without it, refresh still works.</span>
+    </div>
+    <p id="status" role="status" class="status"></p>
+
+    <div class="efix">
+      <div class="row between">
+        <h2>IIQ installed e-fixes <span class="muted" id="efix-count"></span></h2>
+        <button type="button" class="link" id="clear-efix">Clear all e-fixes</button>
+      </div>
+      <div class="paste">
+        <div class="drop" id="drop">
+          <div><strong>Drop a file or upload</strong><br><span class="muted">About page, console output, lib listing, JSON, CSV or text</span></div>
+          <button type="button" id="upload">Upload File</button>
+          <input type="file" id="file" hidden accept=".txt,.csv,.json,.log,.html,.xml,.md,text/*">
+        </div>
+        <textarea id="paste" rows="3" aria-label="Paste the IdentityIQ About page" placeholder="Paste the IdentityIQ About page here (or console output, jar list, or IDs such as IIQSR-983, IIQSR-991)"></textarea>
+        <button type="button" id="parse">Parse</button>
+      </div>
+      <p class="status" id="parse-status" role="status"></p>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+
+  <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+  <section class="card table" aria-label="Vulnerabilities">
+    <div class="row filters">
+      <div class="seg" id="tabs" role="group" aria-label="Component"></div>
+      <select id="f-state" aria-label="Status">
+        <option value="active">Active (Affects + Conditional)</option>
+        <option value="direct">Affects only</option>
+        <option value="conditional">Check Config only</option>
+        <option value="mitigated">Mitigated by e-fix</option>
+        <option value="fixed">Fixed in running version</option>
+        <option value="all">All statuses</option>
+      </select>
+      <select id="f-sev" aria-label="Severity">
+        <option value="all">All severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="unrated">Unrated</option>
+      </select>
+      <select id="f-sort" aria-label="Sort">
+        <option value="app">Sort: Applicability &amp; Severity</option><option value="sev">Sort: Severity</option><option value="date">Sort: Newest first</option><option value="id">Sort: CVE ID</option>
+      </select>
+      <input id="f-q" type="search" placeholder="Search CVE, CWE, summary, fix…" aria-label="Search">
+    </div>
+    <div class="row between bar">
+      <span id="showing"></span>
+      <span><button type="button" class="link" id="expand">Expand all</button> <button type="button" class="link" id="collapse">Collapse all</button> <button type="button" class="link" id="clear-f">Clear filters</button></span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>CVE ID</th><th>Component</th><th>Summary</th><th>Applicability</th><th>Severity / CVSS</th><th>Fixed in</th><th><span class="sr">Details</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p>Everything you enter stays in this browser. Version matching uses published ranges; it does not scan your servers, so confirm findings against the vendor advisory before acting.</p>
+    <p>Sources: <a href="https://tomcat.apache.org/security.html">Apache Tomcat</a>, <a href="https://www.oracle.com/security-alerts/">Oracle</a>, <a href="https://www.sailpoint.com/security-advisories">SailPoint</a>, <a href="https://nvd.nist.gov/">NVD</a>. This product uses the NVD API but is not endorsed or certified by the NVD. Independent project, not affiliated with SailPoint, Apache or Oracle.</p>
+  </footer>
+</main>
+<script src="core.js"></script>
+<script src="data/baseline.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
