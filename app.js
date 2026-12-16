@@ -10,7 +10,8 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
 
   let records = new Map(B.cves.map(r => [r.id, r]));
-  let versions = { ...SAMPLE }, efixes = new Set(), sample = true;
+  let versions = { ...SAMPLE }, efixes = new Set();
+  let mine = new Set(); // components whose version the user entered or confirmed
   const filters = { comp: 'all', state: 'active', sev: 'all', sort: 'app', q: '' };
   const open = new Set();
   let view = [], refreshed = null;
@@ -20,10 +21,10 @@
     if (s && s.versions) {
       for (const k in SAMPLE) if (typeof s.versions[k] === 'string') versions[k] = s.versions[k];
       efixes = new Set((s.efixes || []).filter(x => /^[A-Z]+-\d+$/.test(x)));
-      sample = false;
+      mine = new Set(Array.isArray(s.mine) ? s.mine.filter(k => k in SAMPLE) : Object.keys(SAMPLE).filter(k => versions[k] !== SAMPLE[k]));
     }
   } catch { /* storage unavailable: run without it */ }
-  const save = () => { sample = false; try { localStorage.setItem(STORE, JSON.stringify({ versions, efixes: [...efixes] })); } catch { /* ignore */ } };
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ versions, efixes: [...efixes], mine: [...mine] })); } catch { /* ignore */ } };
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -59,7 +60,7 @@
   // ---------- render ----------
   function render() {
     evaluate();
-    $('tracked').textContent = `${view.length} CVEs relevant to these versions (${count(isActive)} active, ${count(r => r.state === 'mitigated')} mitigated, ${count(r => r.state === 'fixed')} fixed)` + (sample ? ' · Sample versions shown, enter yours' : '');
+    $('tracked').textContent = `${view.length} CVEs relevant to these versions (${count(isActive)} active, ${count(r => r.state === 'mitigated')} mitigated, ${count(r => r.state === 'fixed')} fixed)`;
     $('baseline').textContent = refreshed ? 'Refreshed from NVD · ' + refreshed : 'Baseline · ' + B.asOf.slice(0, 10);
     for (const c of Object.keys(NAMES)) {
       const of = s => count(r => r.comp === c && r.state === s), bad = !C.parseVersion(c, versions[c]);
@@ -67,7 +68,17 @@
       $('w-' + c).textContent = versionWarning(c);
       if (document.activeElement !== $('v-' + c)) $('v-' + c).value = versions[c];
     }
-    renderChips(); renderTiles(); renderTable();
+    renderExample(); renderChips(); renderTiles(); renderTable();
+  }
+
+  const examples = () => Object.keys(SAMPLE).filter(k => !mine.has(k));
+  const FULL = { tomcat: 'Tomcat', java: 'Java', iiq: 'IdentityIQ' };
+  function renderExample() {
+    const left = examples(), names = left.map(k => FULL[k]);
+    $('example').hidden = !left.length;
+    $('example-title').textContent = left.length === 3 ? 'These are example versions.' : `Still an example: ${names.join(' and ')}.`;
+    $('example-text').textContent = left.length === 3 ? 'The results below are not for your environment yet. Enter your own Tomcat, Java and IdentityIQ versions, or paste your About page.' : `Enter your own ${names.join(' and ')} ${left.length > 1 ? 'versions' : 'version'} so the results match your environment.`;
+    for (const k in SAMPLE) $('v-' + k).classList.toggle('is-example', !mine.has(k));
   }
 
   function renderChips() {
@@ -211,7 +222,7 @@
     const fresh = ids.filter(i => !efixes.has(i));
     fresh.forEach(i => efixes.add(i));
     const set = Object.keys(found).filter(k => C.parseVersion(k, found[k]));
-    set.forEach(k => { versions[k] = found[k]; $('v-' + k).value = found[k]; });
+    set.forEach(k => { mine.add(k); versions[k] = found[k]; $('v-' + k).value = found[k]; });
     if (!ids.length && !set.length) return say('parse-status', 'No e-fix IDs or versions found in that text.', true);
     const vs = set.map(k => `${NAMES[k]} ${found[k]}`).join(', ');
     say('parse-status', (ids.length ? `Found ${ids.length} e-fix ${ids.length === 1 ? 'ID' : 'IDs'} (${fresh.length} new).` : 'No e-fix IDs found.') + (vs ? ` Versions set from the text: ${vs}.` : ''));
@@ -224,7 +235,7 @@
   }
 
   // ---------- export ----------
-  const stack = () => `Tomcat ${versions.tomcat || 'not set'}, Java ${versions.java || 'not set'}, IdentityIQ ${versions.iiq || 'not set'}`;
+  const stack = () => Object.keys(FULL).map(k => `${FULL[k]} ${versions[k] || 'not set'}${mine.has(k) ? '' : ' (example)'}`).join(', ');
   const asOf = () => refreshed || B.asOf.slice(0, 10);
   function download(name, type, data) {
     const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name });
@@ -252,11 +263,12 @@
     document.documentElement.dataset.theme = t;
     try { localStorage.setItem('theme', t); } catch { /* ignore */ }
   };
-  for (const c of Object.keys(NAMES)) $('v-' + c).addEventListener('input', e => { versions[c] = e.target.value.trim(); save(); render(); });
+  for (const c of Object.keys(NAMES)) $('v-' + c).addEventListener('input', e => { mine.add(c); versions[c] = e.target.value.trim(); save(); render(); });
+  $('example-ok').onclick = () => { mine = new Set(Object.keys(SAMPLE)); save(); render(); $('v-tomcat').focus(); };
   $('refresh').onclick = refresh;
   $('reset').onclick = () => {
     try { localStorage.removeItem(STORE); } catch { /* ignore */ }
-    versions = { ...SAMPLE }; efixes = new Set(); sample = true; refreshed = null; records = new Map(B.cves.map(r => [r.id, r])); open.clear();
+    versions = { ...SAMPLE }; efixes = new Set(); mine = new Set(); refreshed = null; records = new Map(B.cves.map(r => [r.id, r])); open.clear();
     $('paste').value = ''; $('key').value = ''; say('status', ''); say('parse-status', '');
     Object.assign(filters, { comp: 'all', state: 'active', sev: 'all', sort: 'app', q: '' });
     render(); setFilters({});
