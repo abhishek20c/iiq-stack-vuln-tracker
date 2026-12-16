@@ -83,7 +83,7 @@
   }
 
   function renderTiles() {
-    const tile = (label, n, sub, cls, on, click) => el('button', { type: 'button', class: 'tile', 'aria-pressed': String(on), onclick: click },
+    const tile = (label, n, sub, cls, on, click) => el('button', { type: 'button', class: 'tile ' + cls.replace('s-', 'k-'), 'aria-pressed': String(on), onclick: click },
       el('span', { class: 't' }, label, el('span', { class: 'dot ' + cls })), el('b', {}, String(n)), el('span', { class: 'muted' }, sub));
     const pick = (state, sev) => () => {
       const same = filters.state === state && filters.sev === sev;
@@ -133,14 +133,14 @@
   function row(r) {
     const meta = [r.published && 'Published ' + r.published, r.vendorRating && 'Apache: ' + r.vendorRating, r.cwe.join(', '), r.live && 'New from NVD'].filter(Boolean).join(' · ');
     const isOpen = open.has(r.id);
-    return el('tr', {},
+    return el('tr', { class: 'row-main' },
       el('td', { class: 'id' }, r.id),
-      el('td', {}, NAMES[r.comp]),
+      el('td', { class: 'comp' }, NAMES[r.comp]),
       el('td', { class: 'sum' }, el('strong', {}, r.title), el('span', { class: 'muted' }, meta)),
-      el('td', {}, el('span', { class: 'badge b-' + r.state }, STATES[r.state])),
-      el('td', {}, el('span', { class: 'badge b-' + r.sev }, cap(r.sev) + (r.score != null ? ' · ' + r.score.toFixed(1) : r.sev === 'unrated' ? '' : ' · vendor'))),
+      el('td', { class: 'st' }, el('span', { class: 'badge b-' + r.state }, STATES[r.state])),
+      el('td', { class: 'sv' }, el('span', { class: 'badge b-' + r.sev }, cap(r.sev) + (r.score != null ? ' · ' + r.score.toFixed(1) : r.sev === 'unrated' ? '' : ' · vendor'))),
       el('td', { class: 'fix' }, C.fixedIn(r, versions[r.comp])),
-      el('td', {}, el('button', { type: 'button', class: 'link', 'aria-expanded': String(isOpen), 'aria-label': 'Details for ' + r.id, 'data-id': r.id, onclick: () => {
+      el('td', { class: 'tog' }, el('button', { type: 'button', class: 'link', 'aria-expanded': String(isOpen), 'aria-label': 'Details for ' + r.id, 'data-id': r.id, onclick: () => {
         isOpen ? open.delete(r.id) : open.add(r.id); renderTable();
         const b = document.querySelector(`button[data-id="${r.id}"]`); if (b) b.focus();
       } }, isOpen ? '▴' : '▾')));
@@ -247,6 +247,11 @@
   };
 
   // ---------- events ----------
+  $('theme').onclick = () => {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('theme', t); } catch { /* ignore */ }
+  };
   for (const c of Object.keys(NAMES)) $('v-' + c).addEventListener('input', e => { versions[c] = e.target.value.trim(); save(); render(); });
   $('refresh').onclick = refresh;
   $('reset').onclick = () => {

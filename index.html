@@ -3,27 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://services.nvd.nist.gov; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://services.nvd.nist.gov; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Check which published CVEs apply to your SailPoint IdentityIQ, Apache Tomcat and Java versions, taking installed e-fixes into account.">
+<meta name="description" content="Paste your IdentityIQ About page and see which published CVEs still apply to your IdentityIQ, Tomcat and Java versions. Free, and your versions stay in your browser.">
 <title>IIQ Stack Vulnerability Tracker</title>
-<link rel="icon" href="data:,">
+<meta name="author" content="Abhishek Chowdhury">
+<link rel="canonical" href="https://abhishek20c.github.io/iiq-stack-vuln-tracker/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="IGA Field Notes">
+<meta property="og:title" content="IIQ Stack Vulnerability Tracker">
+<meta property="og:description" content="Paste your IdentityIQ About page and see which published CVEs still apply to your IdentityIQ, Tomcat and Java versions. Free, and your versions stay in your browser.">
+<meta property="og:url" content="https://abhishek20c.github.io/iiq-stack-vuln-tracker/">
+<meta property="og:image" content="https://abhishek20c.github.io/iiq-stack-vuln-tracker/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta property="og:image:alt" content="IIQ Stack Vulnerability Tracker: which CVEs still apply to your IdentityIQ, Tomcat and Java versions">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<header class="hero">
+  <div class="wrap">
+    <div class="topbar">
+      <a class="brand" href="https://www.igafieldnotes.com/"><svg viewBox="0 0 42 44" width="17" height="18" aria-hidden="true"><path d="M14 0h8L8 44H0z" fill="currentColor"/><path d="M34 0h8L28 44h-8z" class="slash"/></svg>IGA Field Notes</a>
+      <nav aria-label="Links">
+        <a href="https://github.com/abhishek20c/iiq-stack-vuln-tracker">Source</a>
+        <button type="button" id="theme" aria-label="Switch between light and dark theme">Theme</button>
+      </nav>
+    </div>
+    <div class="top">
+      <div>
+        <p class="kicker">IdentityIQ · Tomcat · Java</p>
+        <h1>IIQ Stack <em>Vulnerability Tracker</em></h1>
+        <p class="lede">Enter your versions and paste your IdentityIQ About page to see which published CVEs still apply. Your versions and e-fixes stay in your browser.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="copy">Copy Summary</button>
+        <button type="button" id="csv">Export CSV</button>
+        <button type="button" id="json">Export JSON</button>
+      </div>
+    </div>
+    <p class="sub"><span class="pill" id="baseline"></span> <span id="tracked"></span></p>
+  </div>
+</header>
 <main class="wrap">
-  <header class="top">
-    <div>
-      <h1>IIQ Stack Vulnerability Tracker</h1>
-      <p class="sub"><span class="pill" id="baseline"></span> <span id="tracked"></span></p>
-    </div>
-    <div class="actions">
-      <button type="button" id="copy">Copy Summary</button>
-      <button type="button" id="csv">Export CSV</button>
-      <button type="button" id="json">Export JSON</button>
-    </div>
-  </header>
-
   <section class="card" aria-label="Your stack">
     <div class="versions">
       <div class="field">
@@ -108,6 +133,7 @@
   <footer>
     <p>Everything you enter stays in this browser. Version matching uses published ranges; it does not scan your servers, so confirm findings against the vendor advisory before acting.</p>
     <p>Sources: <a href="https://tomcat.apache.org/security.html">Apache Tomcat</a>, <a href="https://www.oracle.com/security-alerts/">Oracle</a>, <a href="https://www.sailpoint.com/security-advisories">SailPoint</a>, <a href="https://nvd.nist.gov/">NVD</a>. This product uses the NVD API but is not endorsed or certified by the NVD. Independent project, not affiliated with SailPoint, Apache or Oracle.</p>
+    <p>Built by <a href="https://www.linkedin.com/in/abhishekiam/">Abhishek Chowdhury</a> for <a href="https://www.igafieldnotes.com/">IGA Field Notes</a>.</p>
   </footer>
 </main>
 <script src="core.js"></script>
