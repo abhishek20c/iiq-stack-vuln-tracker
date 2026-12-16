@@ -13,6 +13,7 @@
 
   let records = new Map(B.cves.map(r => [r.id, r]));
   let versions = { ...SAMPLE }, efixes = new Set();
+  let dist = 'openjdk'; // which Java numbering to use
   let mine = new Set(); // components whose version the user entered or confirmed
   const filters = { comp: 'all', state: 'active', sev: 'all', sort: 'app', q: '' };
   const open = new Set();
@@ -21,13 +22,14 @@
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
     if (s && s.versions) {
+      if (s.dist === 'oracle') dist = 'oracle';
       for (const k in SAMPLE) if (typeof s.versions[k] === 'string') versions[k] = s.versions[k];
       efixes = new Set((s.efixes || []).filter(x => /^[A-Z]+-\d+$/.test(x)));
       mine = new Set(Array.isArray(s.mine) ? s.mine.filter(k => k in SAMPLE) : Object.keys(SAMPLE).filter(k => versions[k] !== SAMPLE[k] && versions[k] !== OLD_SAMPLE[k]));
       for (const k in SAMPLE) if (!mine.has(k)) versions[k] = SAMPLE[k];
     }
   } catch { /* storage unavailable: run without it */ }
-  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ versions, efixes: [...efixes], mine: [...mine] })); } catch { /* ignore */ } };
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ versions, efixes: [...efixes], mine: [...mine], dist })); } catch { /* ignore */ } };
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -44,7 +46,7 @@
   // ---------- state ----------
   const isActive = r => r.state === 'direct' || r.state === 'conditional';
   function evaluate() {
-    view = [...records.values()].map(r => ({ ...r, state: C.applicability(r, versions[r.comp], efixes), sev: C.severity(r) })).filter(r => r.state !== 'na');
+    view = [...records.values()].map(r => C.forDist(r, dist)).map(r => ({ ...r, state: C.applicability(r, versions[r.comp], efixes), sev: C.severity(r) })).filter(r => r.state !== 'na');
   }
   const count = f => view.filter(f).length;
 
@@ -54,8 +56,9 @@
     const v = C.parseVersion(comp, t);
     if (!v) return 'Version not recognised, so nothing is checked.';
     const b = C.branch(comp, v);
-    const known = new Set(B.cves.filter(r => r.comp === comp).flatMap(r => r.ranges.map(x => C.branch(comp, C.parseVersion(comp, x.to || x.lt)))));
+    const known = new Set(B.cves.map(r => C.forDist(r, dist)).filter(r => r.comp === comp).flatMap(r => r.ranges.map(x => C.branch(comp, C.parseVersion(comp, x.to || x.lt)))));
     if (!known.has(b) && !(comp === 'iiq' && C.cmp(v, [8, 0]) < 0)) return `No advisory data for ${b}. An empty result does not mean it is safe.`;
+    if (comp === 'java' && v.length === 3 && t.split('.').length >= 5) return `Read as ${v.join('.')}. The last digits look like a build number, so recent interim patches may still show as open.`;
     if (comp === 'iiq' && C.cmp(v, [8, 2]) < 0) return 'Old release: recent advisories say only "all previous versions".';
     return '';
   }
@@ -71,6 +74,7 @@
       $('w-' + c).textContent = versionWarning(c);
       if (document.activeElement !== $('v-' + c)) $('v-' + c).value = versions[c];
     }
+    $('dist').value = dist;
     renderExample(); renderChips(); renderTiles(); renderTable();
   }
 
@@ -221,13 +225,14 @@
 
   // ---------- inventory ----------
   function ingest(text) {
-    const { ids, versions: found } = C.parseInventory(text);
+    const { ids, versions: found, dist: seen } = C.parseInventory(text);
     const fresh = ids.filter(i => !efixes.has(i));
     fresh.forEach(i => efixes.add(i));
     const set = Object.keys(found).filter(k => C.parseVersion(k, found[k]));
     set.forEach(k => { mine.add(k); versions[k] = found[k]; $('v-' + k).value = found[k]; });
     if (!ids.length && !set.length) return say('parse-status', 'No e-fix IDs or versions found in that text.', true);
-    const vs = set.map(k => `${NAMES[k]} ${found[k]}`).join(', ');
+    if (seen && found.java) dist = seen;
+    const vs = set.map(k => `${k === 'java' ? javaName() : NAMES[k]} ${found[k]}`).join(', ');
     say('parse-status', (ids.length ? `Found ${ids.length} e-fix ${ids.length === 1 ? 'ID' : 'IDs'} (${fresh.length} new).` : 'No e-fix IDs found.') + (vs ? ` Versions set from the text: ${vs}.` : ''));
     save(); render();
   }
@@ -238,7 +243,8 @@
   }
 
   // ---------- export ----------
-  const stack = () => Object.keys(FULL).map(k => `${FULL[k]} ${versions[k] || 'not set'}${mine.has(k) ? '' : ' (example)'}`).join(', ');
+  const javaName = () => dist === 'oracle' ? 'Oracle JDK' : 'OpenJDK';
+  const stack = () => Object.keys(FULL).map(k => `${k === 'java' ? javaName() : FULL[k]} ${versions[k] || 'not set'}${mine.has(k) ? '' : ' (example)'}`).join(', ');
   const asOf = () => refreshed || B.asOf.slice(0, 10);
   function download(name, type, data) {
     const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name });
@@ -250,7 +256,7 @@
     const rows = flat(), cols = ['cve', 'component', 'version', 'status', 'severity', 'cvss', 'vendorRating', 'published', 'fixedIn', 'cwe', 'title', 'condition', 'advisory'];
     download('iiq-stack-cves.csv', 'text/csv', '﻿' + [cols, ...rows.map(r => cols.map(c => r[c]))].map(r => r.map(C.csvCell).join(',')).join('\r\n'));
   };
-  $('json').onclick = () => download('iiq-stack-cves.json', 'application/json', JSON.stringify({ dataAsOf: asOf(), versions, efixes: [...efixes].sort(), vulnerabilities: flat() }, null, 2));
+  $('json').onclick = () => download('iiq-stack-cves.json', 'application/json', JSON.stringify({ dataAsOf: asOf(), versions, javaDistribution: javaName(), efixes: [...efixes].sort(), vulnerabilities: flat() }, null, 2));
   $('copy').onclick = async () => {
     const act = view.filter(isActive).sort((a, b) => SEVS.indexOf(a.sev) - SEVS.indexOf(b.sev));
     const text = [`IIQ stack vulnerability summary (data as of ${asOf()})`, stack(), `E-fixes: ${[...efixes].sort().join(', ') || 'none'}`,
@@ -267,11 +273,12 @@
     try { localStorage.setItem('theme', t); } catch { /* ignore */ }
   };
   for (const c of Object.keys(NAMES)) $('v-' + c).addEventListener('input', e => { mine.add(c); versions[c] = e.target.value.trim(); save(); render(); });
+  $('dist').onchange = e => { dist = e.target.value; save(); render(); };
   $('example-ok').onclick = () => { mine = new Set(Object.keys(SAMPLE)); save(); render(); $('v-tomcat').focus(); };
   $('refresh').onclick = refresh;
   $('reset').onclick = () => {
     try { localStorage.removeItem(STORE); } catch { /* ignore */ }
-    versions = { ...SAMPLE }; efixes = new Set(); mine = new Set(); refreshed = null; records = new Map(B.cves.map(r => [r.id, r])); open.clear();
+    versions = { ...SAMPLE }; efixes = new Set(); mine = new Set(); dist = 'openjdk'; refreshed = null; records = new Map(B.cves.map(r => [r.id, r])); open.clear();
     $('paste').value = ''; $('key').value = ''; say('status', ''); say('parse-status', '');
     Object.assign(filters, { comp: 'all', state: 'active', sev: 'all', sort: 'app', q: '' });
     render(); setFilters({});

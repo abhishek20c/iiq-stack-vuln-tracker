@@ -25,7 +25,7 @@ Versions and e-fixes are kept in your browser's local storage. They are never up
 
 - **Tomcat 9.0, 10.1 and 11.0:** Apache security pages, with CVSS scores from NVD.
 - **IdentityIQ:** SailPoint security advisories. An e-fix is linked to a CVE only where the advisory names it. Other e-fixes are listed without a CVE.
-- **Java:** Oracle CVEs published since January 2021, from NVD.
+- **Java:** Oracle CVEs published since January 2021 from NVD, and OpenJDK security advisories from the same period. Choose OpenJDK or Oracle JDK next to the version, because they can fix the same CVE in different updates.
 
 A GitHub Actions workflow checks these sources every 6 hours and updates the page when something changed. If a source cannot be read, or entries disappear, it keeps the current data and the run fails.
 
@@ -35,7 +35,8 @@ To update by hand, run `node scripts/build-baseline.js` to rebuild `data/baselin
 
 - This compares version numbers. It does not scan servers, so confirm findings against the vendor advisory.
 - "Check Config" comes from keyword rules in `core.js`, not from a vendor classification.
-- Java matching uses Oracle version numbers. Other JDK vendors may fix the same CVE under a different number.
+- For Java, enter the version that `java -version` reports. Vendors can ship a fix earlier or later than the OpenJDK project, so check your vendor's notes. Corretto build numbers such as 11.0.32.9.1 are read as 11.0.32.
+- JavaFX is not covered.
 - Libraries bundled with IdentityIQ, connectors and plugins are not covered.
 - CVE-2018-8014 (Tomcat before 9.0.9) is not included because Apache's page gives no affected range.
 

@@ -32,11 +32,33 @@ test('Java families and residual truststore risk', () => {
   assert.equal(ap('CVE-2026-114820', '17.0.21.1'), 'conditional');
   assert.equal(ap('CVE-2026-101516', '17.0.21.1'), 'fixed');
 });
+test('OpenJDK and Oracle JDK use their own fix levels', () => {
+  const on = (id, v, d) => C.applicability(C.forDist(get(id), d), v, new Set());
+  assert.equal(on('CVE-2026-91403', '11.0.33', 'oracle'), 'direct'); assert.equal(on('CVE-2026-91403', '11.0.33', 'openjdk'), 'fixed');
+  assert.equal(on('CVE-2026-91403', '17.0.21', 'openjdk'), 'direct');
+  assert.equal(on('CVE-2026-62574', '11.0.32', 'openjdk'), 'na', 'Oracle installer only');
+  assert.equal(on('CVE-2026-41254', '11.0.31', 'openjdk'), 'direct', 'missing from Oracle-format NVD text');
+  const fresh = { comp: 'java', ranges: [{ from: '11', to: '11.0.40' }] };
+  assert.equal(C.applicability(C.forDist(fresh, 'openjdk'), '11.0.32', new Set()), 'direct', 'too new for an OpenJDK advisory');
+});
+test('vendor build numbers are never read as newer patches', () => {
+  assert.deepEqual(C.parseVersion('java', '11.0.32.9.1'), [11, 0, 32]); assert.deepEqual(C.parseVersion('java', '8.503.08.1'), [8, 503]);
+  assert.deepEqual(C.parseVersion('java', '11.0.33.0.2'), [11, 0, 33, 0, 2]); assert.deepEqual(C.parseVersion('java', '11.0.32+9'), [11, 0, 32]);
+  assert.equal(C.parseVersion('java', '11.90.15'), null, 'Zulu package number');
+  assert.equal(C.parseInventory('openjdk version "11.0.32" 2026-07-21\nOpenJDK Runtime Environment Zulu11.90+15-CA (build 11.0.32+9-LTS)').versions.java, '11.0.32');
+  const c = C.parseInventory('OpenJDK Runtime Environment Corretto-11.0.32.9.1 (build 11.0.32+9-LTS)');
+  assert.equal(c.versions.java, '11.0.32.9.1'); assert.equal(c.dist, 'openjdk');
+  assert.equal(C.parseInventory('java version "17.0.21"\nJava(TM) SE Runtime Environment').dist, 'oracle');
+});
+test('Oracle text without a space after the colon', () => {
+  assert.equal(C.applicability(get('CVE-2025-21587'), '8u441', new Set()), 'direct');
+  assert.equal(C.applicability(get('CVE-2025-21587'), '11.0.27', new Set()), 'fixed');
+});
 test('parse a pasted About page', () => {
   const p = C.parseInventory('SailPoint IdentityIQ\nVersion 8.4p2 Build 1234\nE-Fixes: IIQSR-983, iiqsr_991 identityiq-8.4p2-IIQTC-776.jar CONETN-5070\nApplication Server: Apache Tomcat/9.0.120\nJava Version 17.0.20');
   assert.deepEqual(p.ids, ['CONETN-5070', 'IIQSR-983', 'IIQSR-991', 'IIQTC-776']);
   assert.deepEqual(p.versions, { iiq: '8.4p2', tomcat: '9.0.120', java: '17.0.20' });
-  assert.deepEqual(C.parseInventory('CVE-2026-1234 hello'), { ids: [], versions: {} });
+  assert.deepEqual(C.parseInventory('CVE-2026-1234 hello'), { ids: [], versions: {}, dist: '' });
   assert.equal(C.parseInventory('java version "1.8.0_503"').versions.java, '1.8.0_503');
   assert.equal(C.parseInventory('Java Version\t17.0.20').versions.java, '17.0.20');
 });

@@ -19,7 +19,14 @@
       m = s.match(/^(?:1\.)?8(?:\.0)?(?:u|_|\.)(\d+)(?:-?(?:perf|b\d+|ea))*(?:\+\d+)?$/) || (/^(1\.8(\.0)?|8)$/.test(s) ? [0, 0] : null);
       if (m) return [8, +m[1]];
       m = s.match(/^(\d+(?:\.\d+)*)(?:[-+].*)?$/);
-      return m && !/^1\./.test(s) ? m[1].split('.').map(Number) : null;
+      if (!m || /^1\./.test(s)) return null;
+      let v = m[1].split('.').map(Number);
+      if (v[0] === 8) return v.length > 1 ? [8, v[1]] : null;
+      // Package numbers such as Zulu 11.90.15 are not Java versions.
+      if (v[0] > 8 && v[1] > 0) return null;
+      // Corretto uses 11.0.32.9.1, where the last two parts are build numbers, not a later patch.
+      if (v.length >= 5 && v[3] !== 0) v = v.slice(0, 3);
+      return v;
     }
     m = s.match(/^(\d+)\.(\d+)\.(\d+)(?:[.-]?(m|rc)(\d+))?$/);
     if (!m) return null;
@@ -35,6 +42,14 @@
     return 0;
   }
   const branch = (comp, v) => comp === 'java' ? String(v[0]) : v[0] + '.' + v[1];
+
+  // Oracle and OpenJDK fix the same CVE in different update numbers, mainly for Java 8 and 11.
+  // rec.ranges holds Oracle's ranges and rec.oj holds OpenJDK's. An empty rec.oj means OpenJDK did not list the CVE.
+  // Without rec.oj (too new for an OpenJDK advisory) Oracle's ranges are used.
+  function forDist(rec, dist) {
+    if (rec.comp !== 'java' || dist !== 'openjdk' || !rec.oj) return rec;
+    return Object.assign({}, rec, { ranges: rec.oj, url: rec.ojUrl || rec.url });
+  }
 
   // ---------- applicability ----------
   // ranges: [{from?, to?, lt?}] with version strings. Returns affected | fixed | na.
@@ -93,9 +108,10 @@
     if (m) versions.iiq = m[1].replace(/\s/g, '');
     m = t.match(/Tomcat\D{0,25}?(\d+\.\d+\.\d+)/i);
     if (m) versions.tomcat = m[1];
-    m = t.match(/(?:java|jdk|jre|openjdk)(?:[ _.-]?(?:runtime|vm|se|version|home))*[^\d\n]{0,12}\n?\s*"?((?:1\.8\.0_\d+)|8u\d+|(?:11|17|21|25|27)(?:\.\d+)+)/i);
+    m = t.match(/(?:java|openjdk) version "([^"\s]+)"/i) || t.match(/Corretto-(\d[\d.]+)/i) || t.match(/(?:java|jdk|jre|openjdk)(?:[ _.-]?(?:runtime|vm|se|version|home))*[^\d\n]{0,12}\n?\s*"?((?:1\.8\.0_\d+)|8u\d+|(?:11|17|21|25|27)(?:\.\d+)+)/i);
     if (m) versions.java = m[1];
-    return { ids: [...ids].sort(), versions };
+    const dist = /Java\(TM\)|HotSpot\(TM\)|Oracle JDK/i.test(t) ? 'oracle' : /OpenJDK|Temurin|Adoptium|Corretto|Zulu|Semeru|SapMachine/i.test(t) ? 'openjdk' : '';
+    return { ids: [...ids].sort(), versions, dist };
   }
 
   // ---------- conditions ----------
@@ -134,6 +150,32 @@
     return '';
   }
 
+  // OpenJDK advisory page: an affected-versions sentence and a risk matrix with one column per release family.
+  function parseOpenjdk(html, extra) {
+    const strip = h => clean(h.replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#8226;|&bull;/g, '•').replace(/&amp;/g, '&'));
+    const aff = strip(html).match(/affected versions are (.*?),? and earlier/i);
+    if (!aff) return null;
+    const top = Object.assign({}, extra);
+    for (const raw of aff[1].split(/,\s*/)) { const v = parseVersion('java', raw) || (/^7u\d+$/.test(raw) ? [7] : null); if (!v) return null; top[v[0]] = raw; }
+    const table = html.split(/OpenJFX Risk matrix/i)[0].match(/<table[^>]*risk-matrix[\s\S]*?<\/table>/i);
+    if (!table) return [];
+    const rows = table[0].split(/<tr[^>]*>/i).slice(1).map(r => [...r.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(m => strip(m[1])));
+    const head = rows.find(r => /^CVE ID/i.test(r[0] || ''));
+    const out = [];
+    for (const r of rows) {
+      if (!/^CVE-\d+-\d+$/.test(r[0] || '')) continue;
+      const score = (r[2] || '').match(/^([\d.]+)\s+([A-Z]{8})$/), ranges = [];
+      for (let i = 3; i < head.length; i++) {
+        if (r[i] !== '•' || +head[i] < 8) continue;
+        if (!top[head[i]]) return null;
+        ranges.push({ from: head[i], to: top[head[i]] });
+      }
+      const names = ['AV', 'AC', 'PR', 'UI', 'S', 'C', 'I', 'A'];
+      out.push({ id: r[0], component: r[1].replace(/\/ /g, '/'), ranges, score: score ? +score[1] : undefined, vector: score ? 'CVSS:3.1/' + names.map((n, i) => n + ':' + score[2][i]).join('/') : '' });
+    }
+    return out;
+  }
+
   // ---------- NVD ----------
   const en = a => ((a || []).find(x => x.lang === 'en') || {}).value || '';
   const clean = s => s.replace(/\s+/g, ' ').trim();
@@ -152,7 +194,7 @@
   }
   // "Oracle Java SE: 8u503, 8u503-perf, 17.0.20.1" means that update and earlier ones in the family.
   function javaRanges(text) {
-    const m = text.match(/(?:Oracle )?Java SE: ([^;]*?)(?:;|\. |\.$|$)/);
+    const m = text.match(/(?:Oracle )?Java SE:\s*([^;]*?)(?:;|\. |\.$|$)/);
     if (!m) return [];
     const top = new Map();
     for (const raw of m[1].split(/,|\band\b/)) {
@@ -204,5 +246,5 @@
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
 
-  return { parseVersion, cmp, branch, matchVersion, applicability, fixedIn, severity, parseInventory, tomcatCondition, fromNvd, nvdMeta, clean, en, csvCell };
+  return { parseVersion, cmp, branch, forDist, parseOpenjdk, javaTitle, matchVersion, applicability, fixedIn, severity, parseInventory, tomcatCondition, fromNvd, nvdMeta, clean, en, csvCell };
 });

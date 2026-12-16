@@ -21,7 +21,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg">
 <script src="theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <header class="hero">
@@ -62,7 +62,10 @@
       </div>
       <div class="field">
         <div class="lab"><label for="v-java">Java (JDK)</label><span id="c-java"></span></div>
-        <input id="v-java" data-comp="java" autocomplete="off" spellcheck="false" placeholder="e.g. 11.0.32 or 8u503">
+        <div class="duo">
+          <input id="v-java" data-comp="java" autocomplete="off" spellcheck="false" placeholder="e.g. 11.0.32 or 8u504">
+          <select id="dist" aria-label="Java distribution" title="OpenJDK covers Temurin, Corretto, Red Hat and other OpenJDK builds"><option value="openjdk">OpenJDK</option><option value="oracle">Oracle JDK</option></select>
+        </div>
         <p class="warn" id="w-java"></p>
       </div>
       <div class="field">
@@ -136,12 +139,12 @@
 
   <footer>
     <p>Everything you enter stays in this browser. Version matching uses published ranges; it does not scan your servers, so confirm findings against the vendor advisory before acting.</p>
-    <p>Sources: <a href="https://tomcat.apache.org/security.html">Apache Tomcat</a>, <a href="https://www.oracle.com/security-alerts/">Oracle</a>, <a href="https://www.sailpoint.com/security-advisories">SailPoint</a>, <a href="https://nvd.nist.gov/">NVD</a>. This product uses the NVD API but is not endorsed or certified by the NVD. Independent project, not affiliated with SailPoint, Apache or Oracle.</p>
+    <p>Sources: <a href="https://tomcat.apache.org/security.html">Apache Tomcat</a>, <a href="https://www.oracle.com/security-alerts/">Oracle</a>, <a href="https://openjdk.org/groups/vulnerability/advisories/">OpenJDK</a>, <a href="https://www.sailpoint.com/security-advisories">SailPoint</a>, <a href="https://nvd.nist.gov/">NVD</a>. This product uses the NVD API but is not endorsed or certified by the NVD. Independent project, not affiliated with SailPoint, Apache or Oracle.</p>
     <p>Built by <a href="https://www.linkedin.com/in/abhishekiam/">Abhishek Chowdhury</a> for <a href="https://www.igafieldnotes.com/">IGA Field Notes</a>.</p>
   </footer>
 </main>
-<script src="core.js?v=4"></script>
+<script src="core.js?v=5"></script>
 <script src="data/baseline.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

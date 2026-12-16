@@ -110,6 +110,46 @@ const iiqIds = b => new Set(b.cves.filter(r => r.comp === 'iiq').map(r => r.id))
     title: 'JSSE truststore includes eMudhra-related root CAs', url: 'https://www.oracle.com/security-alerts/alert-cve-2026-114820.html', residual: true,
     condition: 'The Java update removes the impacted root CAs from the bundled truststore. Check any custom or copied truststore used by Tomcat or IdentityIQ, which an update does not change.' });
 
+  console.log('OpenJDK');
+  const OJ = 'https://openjdk.org/groups/vulnerability/advisories/';
+  const dates = [...new Set([...(await get(OJ)).matchAll(/href="(\d{4}-\d\d-\d\d)"/g)].map(m => m[1]))].filter(d => d >= JAVA_SINCE).sort();
+  if (dates.length < 20) throw new Error('OpenJDK advisory list looks incomplete');
+  // This page marks 17 as affected but omits it from the version list. Only the first release, 17, existed then.
+  const OJ_EXTRA = { '2021-10-19': { 17: '17' } };
+  const byId = new Map(java.map(r => [r.id, r])), added = [];
+  for (const d of dates) {
+    const list = C.parseOpenjdk(await get(OJ + d), OJ_EXTRA[d]);
+    if (!list) throw new Error('Could not parse OpenJDK advisory ' + d);
+    for (const o of list) {
+      if (!o.ranges.length && !byId.has(o.id)) continue; // only families older than 8, or none marked
+      let r = byId.get(o.id);
+      if (!r) {
+        r = { id: o.id, comp: 'java', title: C.javaTitle(o.component, o.vector), desc: '', cwe: [], published: d, score: o.score, vector: o.vector, ranges: [], condition: '', url: OJ + d };
+        byId.set(o.id, r); java.push(r); added.push(r);
+      }
+      // A CVE can be fixed in steps. Keep the highest affected update per family.
+      r.oj = r.oj || [];
+      for (const x of o.ranges) {
+        const same = r.oj.find(y => y.from === x.from);
+        if (!same) r.oj.push(x); else if (C.cmp(C.parseVersion('java', x.to), C.parseVersion('java', same.to)) > 0) same.to = x.to;
+      }
+      r.ojUrl = OJ + d;
+    }
+  }
+  const last = dates[dates.length - 1];
+  for (const r of java) if (!r.oj && r.published <= last) r.oj = [];
+  // Listed by OpenJDK but not in Oracle's NVD format: use OpenJDK's ranges for both.
+  for (const r of added) {
+    r.ranges = r.oj;
+    for (const c of await nvd('cveId=' + r.id + '&resultsPerPage=1')) {
+      const m = C.nvdMeta(c);
+      r.desc = C.clean(C.en(c.descriptions)); r.cwe = m.cwe;
+      if (m.score != null) { r.score = m.score; r.vector = m.vector; }
+    }
+  }
+  console.log('Listed by OpenJDK without a supported family: ' + java.filter(r => r.ojUrl && !r.oj.length).map(r => r.id).join(', '));
+  console.log('Java CVEs added from OpenJDK: ' + added.map(r => r.id).join(', '));
+
   if (tom.size < 150 || java.length < 50 || iiq.length < 13) throw new Error(`Suspiciously small result: ${tom.size} / ${java.length} / ${iiq.length}`);
   const cves = [...tom.values(), ...java, ...iiq].sort((a, b) => a.id < b.id ? -1 : 1);
   const file = path.join(__dirname, '../data/baseline.js');
