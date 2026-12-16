@@ -27,7 +27,9 @@ Versions and e-fixes are kept in your browser's local storage. They are never up
 - **IdentityIQ:** SailPoint security advisories. An e-fix is linked to a CVE only where the advisory names it. Other e-fixes are listed without a CVE.
 - **Java:** Oracle CVEs published since January 2021, from NVD.
 
-Run `node scripts/build-baseline.js` to rebuild `data/baseline.js` (Node 20 or later), and `node --test` to run the tests.
+A GitHub Actions workflow checks these sources every 6 hours and updates the page when something changed. If a source cannot be read, or entries disappear, it keeps the current data and the run fails.
+
+To update by hand, run `node scripts/build-baseline.js` to rebuild `data/baseline.js` (Node 20 or later), and `node --test` to run the tests.
 
 ## Limits
 

@@ -1,0 +1,45 @@
+name: Update CVE data
+
+# Checks SailPoint, Apache and NVD, and publishes only when something changed.
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Rebuild data
+        run: node scripts/build-baseline.js
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      - name: Test
+        run: node --test
+      - name: Publish if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data/baseline.js; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/baseline.js
+          git commit -m "Update CVE data"
+          git push
+          # A push made by a workflow does not rebuild Pages by itself.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
